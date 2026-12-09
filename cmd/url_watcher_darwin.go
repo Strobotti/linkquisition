@@ -40,11 +40,12 @@ func (a *Application) handleIncomingURL(ctx context.Context, urlToOpen string) {
 	pluginCtx, cancel := context.WithTimeout(ctx, pluginProcessTimeout)
 	defer cancel()
 
-	processedURL, action, message := a.processPlugins(pluginCtx, urlToOpen)
+	result := a.processPlugins(pluginCtx, urlToOpen)
+	processedURL := result.URL
 
-	switch action {
+	switch result.Action {
 	case linkquisition.ActionBlock:
-		a.Logger.Info("URL blocked by plugin", "url", urlToOpen, "message", message)
+		a.Logger.Info("URL blocked by plugin", "url", urlToOpen, "message", result.Message)
 		return
 	case linkquisition.ActionWarn:
 		// In background mode, skip the warning dialog and just open

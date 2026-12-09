@@ -137,20 +137,20 @@ func rotateLogFile(settingsService linkquisition.SettingsService) error {
 	return nil
 }
 
-// processPlugins runs the URL through all plugins and returns the final URL and action.
-func (a *Application) processPlugins(
-	ctx context.Context, urlToOpen string,
-) (finalURL string, action linkquisition.PluginAction, message string) {
+// processPlugins runs the URL through all plugins and returns the final result.
+// The returned URL is the (possibly modified) URL; Action and Message describe
+// what the host should do next.
+func (a *Application) processPlugins(ctx context.Context, urlToOpen string) linkquisition.PluginResult {
 	for _, plug := range a.plugins {
 		result := plug.ProcessURL(ctx, urlToOpen)
 
 		switch result.Action {
 		case linkquisition.ActionBlock:
-			return result.URL, linkquisition.ActionBlock, result.Message
+			return linkquisition.PluginResult{URL: result.URL, Action: linkquisition.ActionBlock, Message: result.Message}
 		case linkquisition.ActionWarn:
-			return result.URL, linkquisition.ActionWarn, result.Message
+			return linkquisition.PluginResult{URL: result.URL, Action: linkquisition.ActionWarn, Message: result.Message}
 		case linkquisition.ActionOpenDirect:
-			return result.URL, linkquisition.ActionOpenDirect, ""
+			return linkquisition.PluginResult{URL: result.URL, Action: linkquisition.ActionOpenDirect}
 		case linkquisition.ActionContinue:
 			urlToOpen = result.URL
 		}
@@ -161,7 +161,7 @@ func (a *Application) processPlugins(
 		}
 	}
 
-	return urlToOpen, linkquisition.ActionContinue, ""
+	return linkquisition.PluginResult{URL: urlToOpen, Action: linkquisition.ActionContinue}
 }
 
 // RunGUI launches the GUI mode of the application. If urlToOpen is empty, the
@@ -210,14 +210,15 @@ func (a *Application) RunGUI(ctx context.Context, urlToOpen string) error {
 	processCtx, cancel := context.WithTimeout(ctx, pluginProcessTimeout)
 	defer cancel()
 
-	processedURL, action, message := a.processPlugins(processCtx, urlToOpen)
+	result := a.processPlugins(processCtx, urlToOpen)
+	processedURL := result.URL
 
-	switch action {
+	switch result.Action {
 	case linkquisition.ActionBlock:
-		a.showBlockDialog(message)
+		a.showBlockDialog(result.Message)
 		return nil
 	case linkquisition.ActionWarn:
-		a.showWarnDialog(processedURL, message)
+		a.showWarnDialog(processedURL, result.Message)
 		return nil
 	case linkquisition.ActionOpenDirect:
 		return a.openInFirstBrowser(processedURL)
