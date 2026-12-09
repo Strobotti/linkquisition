@@ -590,6 +590,79 @@ func TestSettings_GetMatchingBrowser(t *testing.T) {
 	})
 }
 
+func TestSettings_GetBrowsersByName(t *testing.T) {
+	settings := &Settings{
+		Browsers: []BrowserSettings{
+			{
+				Name:        "Firefox",
+				Command:     "firefox %u",
+				IconPath:    "/usr/share/icons/firefox.png",
+				PrivateMode: true,
+			},
+			{Name: "Okular", Command: "okular %u", Hidden: true},
+			{Name: "Gwenview", Command: "gwenview %u", Hidden: true},
+			{Name: "Okular", Command: "okular-duplicate %u"},
+		},
+	}
+
+	t.Run("finds a browser by its exact name with all fields", func(t *testing.T) {
+		found, missing := settings.GetBrowsersByName([]string{"Firefox"})
+		require.Len(t, found, 1)
+		assert.Empty(t, missing)
+		assert.Equal(t, "Firefox", found[0].Name)
+		assert.Equal(t, "firefox %u", found[0].Command)
+		assert.Equal(t, "/usr/share/icons/firefox.png", found[0].IconPath)
+		assert.True(t, found[0].PrivateMode)
+	})
+
+	t.Run("matches names case-insensitively and trims whitespace", func(t *testing.T) {
+		found, missing := settings.GetBrowsersByName([]string{"  okular "})
+		require.Len(t, found, 1)
+		assert.Empty(t, missing)
+		assert.Equal(t, "Okular", found[0].Name)
+	})
+
+	t.Run("includes hidden browsers", func(t *testing.T) {
+		found, _ := settings.GetBrowsersByName([]string{"Gwenview"})
+		require.Len(t, found, 1)
+		assert.Equal(t, "gwenview %u", found[0].Command)
+	})
+
+	t.Run("returns the first configured entry when names are duplicated", func(t *testing.T) {
+		found, _ := settings.GetBrowsersByName([]string{"Okular"})
+		require.Len(t, found, 1)
+		assert.Equal(t, "okular %u", found[0].Command)
+	})
+
+	t.Run("keeps the requested order and drops repeated names", func(t *testing.T) {
+		found, missing := settings.GetBrowsersByName([]string{"Gwenview", "Firefox", "gwenview"})
+		assert.Empty(t, missing)
+		require.Len(t, found, 2)
+		assert.Equal(t, "Gwenview", found[0].Name)
+		assert.Equal(t, "Firefox", found[1].Name)
+	})
+
+	t.Run("reports unknown names and skips empty ones", func(t *testing.T) {
+		found, missing := settings.GetBrowsersByName([]string{"", "Okular", "mpv", "  "})
+		require.Len(t, found, 1)
+		assert.Equal(t, "Okular", found[0].Name)
+		assert.Equal(t, []string{"mpv"}, missing)
+	})
+
+	t.Run("treats a nil settings as having no browsers", func(t *testing.T) {
+		var nilSettings *Settings
+		found, missing := nilSettings.GetBrowsersByName([]string{"Okular"})
+		assert.Empty(t, found)
+		assert.Equal(t, []string{"Okular"}, missing)
+	})
+
+	t.Run("returns nothing for no names", func(t *testing.T) {
+		found, missing := settings.GetBrowsersByName(nil)
+		assert.Empty(t, found)
+		assert.Empty(t, missing)
+	})
+}
+
 func TestSettings_AddRuleToBrowser(t *testing.T) {
 	t.Run("adds a rule to the matching browser", func(t *testing.T) {
 		settings := &Settings{
