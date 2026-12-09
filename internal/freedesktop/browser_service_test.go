@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/alessio/shellescape.v1"
 
 	"github.com/strobotti/linkquisition"
 )
@@ -473,4 +474,51 @@ func TestGetApplicationPaths_IncludesUserLocal(t *testing.T) {
 	if len(paths) >= 2 {
 		assert.Equal(t, localAppsDir, paths[0])
 	}
+}
+
+// launchAndReadActivationToken launches a fake browser that records the activation
+// token it was started with and returns that token.
+func launchAndReadActivationToken(t *testing.T, b *BrowserService) string {
+	t.Helper()
+
+	out := filepath.Join(t.TempDir(), "token")
+	browser := &linkquisition.Browser{
+		Name: "Fake Browser",
+		Command: "printf '%s|%s' \"$XDG_ACTIVATION_TOKEN\" \"$DESKTOP_STARTUP_ID\" > " + shellescape.Quote(out+".tmp") +
+			" && mv " + shellescape.Quote(out+".tmp") + " " + shellescape.Quote(out) + " # %u",
+	}
+	require.NoError(t, b.OpenUrlWithBrowser("https://example.com", browser))
+
+	var data []byte
+	require.Eventually(t, func() bool {
+		var err error
+		data, err = os.ReadFile(out)
+		return err == nil
+	}, 2*time.Second, 10*time.Millisecond)
+
+	return string(data)
+}
+
+func TestOpenUrlWithBrowser_PassesInheritedActivationToken(t *testing.T) {
+	t.Setenv("XDG_ACTIVATION_TOKEN", "from-caller")
+	t.Setenv("DESKTOP_STARTUP_ID", "from-caller")
+
+	assert.Equal(t, "from-caller|from-caller", launchAndReadActivationToken(t, &BrowserService{}))
+}
+
+func TestOpenUrlWithBrowser_UsesTokenFromActivationTokenSource(t *testing.T) {
+	t.Setenv("XDG_ACTIVATION_TOKEN", "from-caller")
+	b := &BrowserService{}
+	b.SetActivationTokenSource(func() string { return "kwin-9" })
+
+	assert.Equal(t, "kwin-9|kwin-9", launchAndReadActivationToken(t, b))
+}
+
+func TestOpenUrlWithBrowser_FallsBackToInheritedTokenWhenSourceHasNone(t *testing.T) {
+	t.Setenv("XDG_ACTIVATION_TOKEN", "from-caller")
+	t.Setenv("DESKTOP_STARTUP_ID", "")
+	b := &BrowserService{}
+	b.SetActivationTokenSource(func() string { return "" })
+
+	assert.Equal(t, "from-caller|", launchAndReadActivationToken(t, b))
 }

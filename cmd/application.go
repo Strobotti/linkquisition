@@ -291,7 +291,9 @@ func (a *Application) showWarnDialog(urlToOpen, message string) {
 		a.Fapp.Quit()
 	})
 
-	w.ShowAndRun()
+	w.Show()
+	enableWaylandActivation(w, a.BrowserService, a.Logger)
+	a.Fapp.Run()
 }
 
 // openWithBrowserOrPicker handles the normal URL opening flow: match rules or show picker.

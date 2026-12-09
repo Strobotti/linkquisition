@@ -157,6 +157,9 @@ differ from what's installed locally). Key rules to watch for:
 - `cmd/application_plugins.go` / `cmd/application_plugins_windows.go` — platform-specific plugin initialization
 - `cmd/plugins_loader.go` — plugin loading logic (build tag `//go:build !windows`)
 - `cmd/plugins_loader_windows.go` — no-op plugin stub for Windows
+- `cmd/activation_linux.go` + `internal/wlactivation/` — on Wayland, the picker requests an xdg-activation token for
+  the click that picked a browser, so the browser may raise its window (`internal/wlactivation/generate.sh`
+  regenerates the protocol code with `lq_`-prefixed symbols, mirroring GLFW's `_glfw_` prefix for its private copy)
 - Linux and macOS must stay in sync for shared plugin patterns
 - Windows does NOT support plugins (Go `plugin` package limitation)
 

@@ -177,7 +177,9 @@ func (picker *BrowserPicker) Run(_ context.Context, urlToOpen string) error {
 
 	setPickerWindowAlwaysOnTop()
 
-	w.ShowAndRun()
+	w.Show()
+	enableWaylandActivation(w, picker.browserService, picker.logger)
+	picker.fapp.Run()
 
 	return nil
 }
