@@ -45,7 +45,8 @@ and *rule* subcommands).
 # BROWSER OBJECT
 
 *name* (string)
-	Display name of the browser.
+	Display name of the browser. Plugins that choose the target browser
+	(e.g. _mimeroute_) refer to browsers by this name (case-insensitive).
 
 *command* (string)
 	Command to execute. Use _%U_ or _%u_ as the URL placeholder.
@@ -65,7 +66,9 @@ and *rule* subcommands).
 	by scan.
 
 *hidden* (boolean)
-	If _true_, the browser is not shown in the picker but rules still apply.
+	If _true_, the browser is not shown in the picker but rules still apply,
+	and plugins can still select it (opening it directly, or listing it in a
+	picker limited to the plugin-selected browsers).
 
 *source* (string)
 	Either _auto_ (discovered by scan) or _manual_ (user-added). Browsers with

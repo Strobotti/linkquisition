@@ -103,7 +103,10 @@ When making changes, ensure ALL relevant documentation is updated:
 - The plugin interface has four methods: `Metadata`, `Setup`, `ProcessURL`, `Shutdown`
 - `Metadata` returns `PluginMetadata` (name, description, author, version, settings descriptors)
 - `Setup` returns an `error` — invalid config should fail loudly
-- `ProcessURL` receives a `context.Context` and returns `PluginResult` (URL, Action, Message, ContinueChain)
+- `ProcessURL` receives a `context.Context` and returns `PluginResult` (URL, Action, Message, Browsers, ContinueChain)
+- Actions: `ActionContinue`, `ActionBlock`, `ActionWarn`, `ActionOpenDirect`, `ActionOpenWith` (opens the browsers
+  named in `Browsers`; handled in `cmd/application.go`, `cmd/url_watcher_darwin.go` and `cmd/cmd_test_url.go` —
+  keep all three in sync when adding actions)
 - `Shutdown` receives a `context.Context` — respect the deadline
 - Use `NewPluginServiceProvider` to access logger, settings, and config folder path
 - Plugin `.so` files MUST be built from the same source tree as the main binary (interface mismatch = crash)

@@ -288,6 +288,99 @@ when it appears.
 |----------|--------|------------|--------------------------------------------------|
 | `effect` | choice | `"random"` | Which visual effect to show on the picker window |
 
+## [MIME Route](./mimeroute/mimeroute.go) -plugin
+
+This plugin routes URLs by the **type of their content** rather than by the address. It asks the server for the
+`Content-Type` of http(s) URLs and opens the URL with the browsers or apps configured for that type — for example PDF
+files in a document viewer, videos in a media player, and images in a photo viewer — even when the URL does not reveal
+the file type (e.g. `https://example.com/download?id=123`).
+
+How it works:
+
+- It sends a `HEAD` request (user agent `linkquisition`) and follows redirects, so the type comes from the final
+  resource. Only when the server does not support `HEAD` (`405`/`501`) does it send a `GET` for the first byte
+  (`Range: bytes=0-0`); the response body is never read. Other error statuses (`403`, `404`, …) never trigger a `GET`.
+  Note that some web frameworks handle `HEAD` like `GET`, so a one-time link (login or e-mail confirmation) may still
+  be used up by the `HEAD` request on such servers.
+- Only successful responses (`200`/`206`) are used. For generic binary responses (e.g. `application/octet-stream`), the
+  type is derived from the `Content-Disposition` filename (e.g. `report.pdf`).
+- The media type is compared with the `routes` in order; the first matching route wins. A route names one or more
+  browsers (comma-separated):
+    - one browser — the URL opens in it directly (with the entry's `privateMode`, as with match rules);
+    - several browsers — the picker is shown with only those browsers (without the "remember choice" option);
+    - on macOS, while the settings window is open, the first configured browser is used.
+- No match, a network error or a timeout leaves the URL to the normal flow (rules, then picker).
+- The URL passed on is the one the plugin received. Put [Terminus](#terminus--plugin) before this plugin if you want
+  apps to receive the final URL after redirects.
+
+Browser names refer to entries in `browsers` (case-insensitive). Any app that accepts a URL can be added as a manual
+entry; mark these entries `hidden` so they do not clutter the regular picker — they can still be selected by this
+plugin. Names that are not configured are ignored (with a warning in the log).
+
+Things to be aware of:
+
+- **Privacy and latency** — like Terminus, the plugin contacts the server on every click, before the URL is opened,
+  and the click waits for the answer (up to `requestTimeout`).
+- **Plugin order** — place it **last** in the `plugins` list (after Defang, Unwrap, Sanitize and Terminus) so that it
+  only contacts URLs that have been unwrapped, cleaned and not blocked. When it routes a URL, the plugin chain ends.
+- **Precedence** — a matching route wins over browser match rules and, with a single browser, skips the picker
+  (including its URL safety indicator).
+- Some servers answer `HEAD` differently than `GET` (e.g. with an HTML page); such URLs follow the normal flow.
+
+### Configuration
+
+```json
+{
+  "browsers": [
+    {
+      "name": "Firefox",
+      "command": "firefox %u",
+      "hidden": false,
+      "source": "auto",
+      "matches": []
+    },
+    { "name": "Okular", "command": "okular %u", "hidden": true, "source": "manual", "matches": [] },
+    { "name": "mpv", "command": "mpv %u", "hidden": true, "source": "manual", "matches": [] },
+    { "name": "Gwenview", "command": "gwenview %u", "hidden": true, "source": "manual", "matches": [] }
+  ],
+  "plugins": [
+    {
+      "path": "terminus.so"
+    },
+    {
+      "path": "mimeroute.so",
+      "settings": {
+        "requestTimeout": "2s",
+        "routes": [
+          { "mimeType": "application/pdf", "browsers": "Okular" },
+          { "mimeType": "video/*", "browsers": "mpv" },
+          { "mimeType": "image/*", "browsers": "Gwenview, @rules" }
+        ]
+      }
+    }
+  ]
+}
+```
+
+### Settings
+
+| Setting          | Type                       | Default | Description                                                           |
+|------------------|----------------------------|---------|-----------------------------------------------------------------------|
+| `routes`         | []{"mimeType", "browsers"} | `[]`    | MIME type patterns and the browser name(s) to open matching URLs with |
+| `requestTimeout` | string                     | `"2s"`  | Maximum time to wait for the content type (Go duration format)        |
+
+Each route has two fields:
+
+- `mimeType` — a [`path.Match`](https://pkg.go.dev/path#Match) pattern matched against the lower-case media type
+  without parameters, e.g. `application/pdf` or `video/*`. Note that `*` does not cross `/`: use `*/*` to match
+  everything.
+- `browsers` — a comma-separated list of configured browser names (a JSON list of names is accepted too). The special
+  name `@rules` stands for the browser selected by the match rules for this URL, or for all visible browsers when no
+  rule matches — e.g. `"Okular, @rules"` offers Okular next to the browser you would normally get.
+
+Routes with an empty or invalid pattern, or without browser names, are skipped with a warning in the log.
+`requestTimeout` must be a positive duration.
+
 ## Developing plugins
 
 The plugin is a shared object file (`.so`) that is loaded by the main application. The plugin must implement the
@@ -304,6 +397,13 @@ The plugin is a shared object file (`.so`) that is loaded by the main applicatio
     - `ActionBlock` — stop processing and show a blocking message to the user
     - `ActionWarn` — show a warning dialog with option to proceed or cancel
     - `ActionOpenDirect` — bypass browser matching and open in the first available browser
+    - `ActionOpenWith` — bypass browser matching and open the URL with the browsers named in `PluginResult.Browsers`
+      (names of configured browser entries, case-insensitive, hidden entries included). One configured name opens
+      the URL directly; several show the picker limited to those browsers, without the "remember choice" option.
+      Unknown names are ignored; if none is configured, the normal flow (rules, then picker) is used. On macOS, while
+      the settings window is open, the first configured name is used. The plugin chain always ends here, regardless
+      of `ContinueChain`. See [MIME Route](./mimeroute/mimeroute.go) for an
+      example.
 - `Shutdown(ctx context.Context)` — called when the application is about to exit. Plugins with background work (e.g.
   downloads) should use this to finish gracefully before the context deadline expires.
 
