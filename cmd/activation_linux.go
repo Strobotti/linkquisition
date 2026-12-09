@@ -27,26 +27,28 @@ type activationTokenSourceSetter interface {
 //
 // Call it on the main goroutine after w.Show() and before the app runs. The tracker is
 // released when w closes, which fyne does for every window before it terminates GLFW.
-func enableWaylandActivation(w fyne.Window, service linkquisition.BrowserService, logger *slog.Logger) {
+// It reports whether launched browsers get tokens; if so, quit with
+// quitAfterBrowserLaunch(..., true) so the browser can use its token.
+func enableWaylandActivation(w fyne.Window, service linkquisition.BrowserService, logger *slog.Logger) bool {
 	setter, ok := service.(activationTokenSourceSetter)
 	if !ok {
-		return
+		return false
 	}
 	native, ok := w.(driver.NativeWindow)
 	if !ok {
-		return
+		return false
 	}
 
 	surface := waylandSurface(native)
 	if surface == 0 {
 		logger.Debug("not on Wayland; activation tokens are not requested")
-		return
+		return false
 	}
 
 	tracker, err := wlactivation.NewTracker(unsafe.Pointer(glfw.GetWaylandDisplay()))
 	if err != nil {
 		logger.Debug("Wayland activation is unavailable", "error", err)
-		return
+		return false
 	}
 
 	setter.SetActivationTokenSource(func() string {
@@ -65,6 +67,8 @@ func enableWaylandActivation(w fyne.Window, service linkquisition.BrowserService
 	})
 
 	logger.Debug("Wayland activation tokens enabled")
+
+	return true
 }
 
 // waylandSurface returns the window's wl_surface, or 0 when the window is not a

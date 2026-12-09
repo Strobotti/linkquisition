@@ -256,11 +256,14 @@ func (a *Application) showWarnDialog(urlToOpen, message string) {
 	})
 	cancelBtn.Importance = widget.HighImportance
 
+	waitForBrowserFocus := false
 	proceedBtn := widget.NewButton(i18n.T("plugin.warn_proceed"), func() {
 		if err := a.openInFirstBrowser(urlToOpen); err != nil {
 			a.Logger.Error("Failed to open URL in browser", "url", urlToOpen, "error", err)
+			a.Fapp.Quit()
+			return
 		}
-		a.Fapp.Quit()
+		quitAfterBrowserLaunch(a.Fapp, waitForBrowserFocus)
 	})
 	proceedBtn.Importance = widget.DangerImportance
 
@@ -292,7 +295,7 @@ func (a *Application) showWarnDialog(urlToOpen, message string) {
 	})
 
 	w.Show()
-	enableWaylandActivation(w, a.BrowserService, a.Logger)
+	waitForBrowserFocus = enableWaylandActivation(w, a.BrowserService, a.Logger)
 	a.Fapp.Run()
 }
 

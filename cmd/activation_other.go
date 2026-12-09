@@ -11,4 +11,6 @@ import (
 )
 
 // enableWaylandActivation does nothing without Wayland support.
-func enableWaylandActivation(_ fyne.Window, _ linkquisition.BrowserService, _ *slog.Logger) {}
+func enableWaylandActivation(_ fyne.Window, _ linkquisition.BrowserService, _ *slog.Logger) bool {
+	return false
+}

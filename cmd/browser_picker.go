@@ -52,6 +52,10 @@ type BrowserPicker struct {
 	privateSupported bool
 	pickerCanvas     fyne.Canvas
 	pickerWindow     fyne.Window
+
+	// waitForBrowserFocus keeps the picker open until the launched browser has taken
+	// the focus (see quitAfterBrowserLaunch).
+	waitForBrowserFocus bool
 }
 
 func NewBrowserPicker(
@@ -178,7 +182,7 @@ func (picker *BrowserPicker) Run(_ context.Context, urlToOpen string) error {
 	setPickerWindowAlwaysOnTop()
 
 	w.Show()
-	enableWaylandActivation(w, picker.browserService, picker.logger)
+	picker.waitForBrowserFocus = enableWaylandActivation(w, picker.browserService, picker.logger)
 	picker.fapp.Run()
 
 	return nil
