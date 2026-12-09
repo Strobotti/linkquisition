@@ -14,9 +14,11 @@ var launcherPrivateEnv = []string{
 	"CHROME_WRAPPER",
 	"CHROME_VERSION_EXTRA",
 	"GIO_LAUNCHED_DESKTOP_FILE",
-	"DESKTOP_STARTUP_ID",
-	"XDG_ACTIVATION_TOKEN",
 }
+
+// DESKTOP_STARTUP_ID and XDG_ACTIVATION_TOKEN are deliberately kept: the token is
+// issued for the application being launched, and passing it on lets the browser
+// raise its window instead of only flashing in the taskbar.
 
 // Returns a copy of the passed environment stripping some special values that
 // were inherited from linkquisition's own caller.

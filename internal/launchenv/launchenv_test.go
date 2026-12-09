@@ -92,8 +92,6 @@ func TestSanitizeEnviron_AllVarsStripped(t *testing.T) {
 		"CHROME_WRAPPER=/usr/bin/wrapper",
 		"CHROME_VERSION_EXTRA=stable",
 		"GIO_LAUNCHED_DESKTOP_FILE=/usr/share/applications/signal.desktop",
-		"DESKTOP_STARTUP_ID=signal_TIME12345",
-		"XDG_ACTIVATION_TOKEN=token123",
 	}
 
 	got := SanitizeEnviron(input)
@@ -119,5 +117,19 @@ func TestSanitizeEnviron_VarWithEqualsInValue(t *testing.T) {
 
 	if !slices.Equal(got, expected) {
 		t.Errorf("SanitizeEnviron() = %v, want %v", got, expected)
+	}
+}
+
+func TestSanitizeEnviron_KeepsActivationTokens(t *testing.T) {
+	input := []string{
+		"HOME=/home/user",
+		"DESKTOP_STARTUP_ID=signal_TIME12345",
+		"XDG_ACTIVATION_TOKEN=kwin-42",
+	}
+
+	got := SanitizeEnviron(input)
+
+	if !slices.Equal(got, input) {
+		t.Errorf("SanitizeEnviron() = %v, want activation tokens kept: %v", got, input)
 	}
 }
