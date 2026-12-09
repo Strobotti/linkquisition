@@ -81,7 +81,7 @@ tasks:
   build-plugins:
     internal: true
     vars:
-      PLUGINS: "unwrap terminus sanitize defang shenanigans"
+      PLUGINS: "unwrap terminus sanitize defang shenanigans mimeroute"
     cmds:
       - mkdir -p {{.OUTPUT_DIR}}
       - for: { var: PLUGINS }

@@ -4,6 +4,9 @@ package main
 
 import (
 	"context"
+	"io"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/strobotti/linkquisition"
@@ -443,4 +446,142 @@ func TestPrintPluginStep_OpenDirect(t *testing.T) {
 	}
 	printPluginStep(1, "terminus", r, "https://direct.com")
 	t.Log("ok")
+}
+
+// captureStdout runs fn and returns everything it wrote to os.Stdout.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+
+	orig := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("failed to create pipe: %v", err)
+	}
+	os.Stdout = w
+	defer func() { os.Stdout = orig }()
+
+	fn()
+
+	_ = w.Close()
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("failed to read captured stdout: %v", err)
+	}
+
+	return string(out)
+}
+
+func TestTracePlugins_PluginOpenWith(t *testing.T) {
+	plugins := []linkquisition.Plugin{
+		&testPlugin{
+			name: "mimeroute",
+			result: linkquisition.PluginResult{
+				Action:   linkquisition.ActionOpenWith,
+				Browsers: []string{"Gwenview", "PhotoPrism"},
+			},
+		},
+	}
+
+	result := tracePlugins(context.Background(), plugins, "https://example.com/photo")
+
+	if result.action != linkquisition.ActionOpenWith {
+		t.Errorf("expected ActionOpenWith, got %v", result.action)
+	}
+	if strings.Join(result.browsers, ",") != "Gwenview,PhotoPrism" {
+		t.Errorf("expected browsers [Gwenview PhotoPrism], got %v", result.browsers)
+	}
+}
+
+func TestPrintPluginStep_OpenWith(t *testing.T) {
+	r := linkquisition.PluginResult{
+		URL:      "https://example.com/photo",
+		Action:   linkquisition.ActionOpenWith,
+		Browsers: []string{"Gwenview", "PhotoPrism"},
+	}
+
+	out := captureStdout(t, func() { printPluginStep(1, "MIME Route", r, "https://example.com/photo") })
+
+	if !strings.Contains(out, "OPEN WITH Gwenview, PhotoPrism") {
+		t.Errorf("expected OPEN WITH line, got %q", out)
+	}
+}
+
+func TestPrintOutcome_OpenWith(t *testing.T) {
+	result := testURLResult{
+		url:      "https://example.com/report",
+		action:   linkquisition.ActionOpenWith,
+		browsers: []string{"Okular"},
+	}
+
+	out := captureStdout(t, func() { printOutcome(result, "https://example.com/report") })
+
+	if !strings.Contains(out, "Result: OPEN WITH Okular") {
+		t.Errorf("expected OPEN WITH result, got %q", out)
+	}
+}
+
+func openWithTestURLSettings() *linkquisition.Settings {
+	return &linkquisition.Settings{
+		Browsers: []linkquisition.BrowserSettings{
+			{
+				Name:    "Firefox",
+				Command: "firefox %u",
+				Matches: []linkquisition.BrowserMatch{{Type: "domain", Value: "example.com"}},
+			},
+			{Name: "Okular", Command: "okular %u", Hidden: true},
+			{Name: "Gwenview", Command: "gwenview %u", Hidden: true},
+			{Name: "PhotoPrism", Command: "photoprism-open %u", Hidden: true},
+		},
+	}
+}
+
+func TestPrintBrowserMatch_OpenWithSingle(t *testing.T) {
+	result := testURLResult{
+		url:      "https://example.com/report",
+		action:   linkquisition.ActionOpenWith,
+		browsers: []string{"okular", "mpv"},
+	}
+
+	out := captureStdout(t, func() { printBrowserMatch(openWithTestURLSettings(), result) })
+
+	if !strings.Contains(out, "Plugin-selected: Okular") || !strings.Contains(out, "okular %u") {
+		t.Errorf("expected plugin-selected Okular with its command, got %q", out)
+	}
+	if !strings.Contains(out, "Not configured (ignored): mpv") {
+		t.Errorf("expected unknown name to be reported, got %q", out)
+	}
+	if strings.Contains(out, "Matched: Firefox") {
+		t.Errorf("rule matching must be skipped when a plugin-selected browser exists, got %q", out)
+	}
+}
+
+func TestPrintBrowserMatch_OpenWithMultiple(t *testing.T) {
+	result := testURLResult{
+		url:      "https://example.com/photo",
+		action:   linkquisition.ActionOpenWith,
+		browsers: []string{"Gwenview", "PhotoPrism"},
+	}
+
+	out := captureStdout(t, func() { printBrowserMatch(openWithTestURLSettings(), result) })
+
+	if !strings.Contains(out, "Picker limited to: Gwenview, PhotoPrism") {
+		t.Errorf("expected limited picker line, got %q", out)
+	}
+}
+
+func TestPrintBrowserMatch_OpenWithNoneConfiguredFallsBack(t *testing.T) {
+	result := testURLResult{
+		url:      "https://example.com/video",
+		action:   linkquisition.ActionOpenWith,
+		browsers: []string{"mpv"},
+	}
+
+	out := captureStdout(t, func() { printBrowserMatch(openWithTestURLSettings(), result) })
+
+	if !strings.Contains(out, "normal matching applies") {
+		t.Errorf("expected fallback note, got %q", out)
+	}
+	if !strings.Contains(out, "Matched: Firefox") {
+		t.Errorf("expected normal rule matching after fallback, got %q", out)
+	}
 }

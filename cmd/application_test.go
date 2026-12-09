@@ -16,7 +16,8 @@ func TestProcessPlugins_NoPlugins(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})),
 	}
 
-	url, action, message := app.processPlugins(context.Background(), "https://example.com")
+	result := app.processPlugins(context.Background(), "https://example.com")
+	url, action, message := result.URL, result.Action, result.Message
 
 	if url != "https://example.com" {
 		t.Errorf("expected original URL, got %q", url)
@@ -43,7 +44,8 @@ func TestProcessPlugins_SinglePlugin_Continue(t *testing.T) {
 		},
 	}
 
-	url, action, message := app.processPlugins(context.Background(), "https://example.com/dirty")
+	result := app.processPlugins(context.Background(), "https://example.com/dirty")
+	url, action, message := result.URL, result.Action, result.Message
 
 	if url != "https://example.com/clean" {
 		t.Errorf("expected modified URL, got %q", url)
@@ -71,7 +73,8 @@ func TestProcessPlugins_SinglePlugin_Block(t *testing.T) {
 		},
 	}
 
-	url, action, message := app.processPlugins(context.Background(), "https://malware.com")
+	result := app.processPlugins(context.Background(), "https://malware.com")
+	url, action, message := result.URL, result.Action, result.Message
 
 	if url != "https://malware.com" {
 		t.Errorf("expected plugin URL, got %q", url)
@@ -99,7 +102,8 @@ func TestProcessPlugins_SinglePlugin_Warn(t *testing.T) {
 		},
 	}
 
-	url, action, message := app.processPlugins(context.Background(), "https://phishy.com")
+	result := app.processPlugins(context.Background(), "https://phishy.com")
+	url, action, message := result.URL, result.Action, result.Message
 
 	if url != "https://phishy.com" {
 		t.Errorf("expected URL, got %q", url)
@@ -126,7 +130,8 @@ func TestProcessPlugins_SinglePlugin_OpenDirect(t *testing.T) {
 		},
 	}
 
-	url, action, message := app.processPlugins(context.Background(), "https://internal.com")
+	result := app.processPlugins(context.Background(), "https://internal.com")
+	url, action, message := result.URL, result.Action, result.Message
 
 	if url != "https://internal.com" {
 		t.Errorf("expected URL, got %q", url)
@@ -161,7 +166,8 @@ func TestProcessPlugins_ChainStopsOnBlock(t *testing.T) {
 		},
 	}
 
-	url, action, _ := app.processPlugins(context.Background(), "https://evil.com")
+	result := app.processPlugins(context.Background(), "https://evil.com")
+	url, action := result.URL, result.Action
 
 	if action != linkquisition.ActionBlock {
 		t.Errorf("expected ActionBlock, got %v", action)
@@ -192,7 +198,8 @@ func TestProcessPlugins_MultiplePlugins_Chained(t *testing.T) {
 		},
 	}
 
-	url, action, _ := app.processPlugins(context.Background(), "https://example.com/original")
+	result := app.processPlugins(context.Background(), "https://example.com/original")
+	url, action := result.URL, result.Action
 
 	if url != "https://example.com/step2" {
 		t.Errorf("expected final URL from step2, got %q", url)
