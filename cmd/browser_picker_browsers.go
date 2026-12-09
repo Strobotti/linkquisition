@@ -129,7 +129,7 @@ func (picker *BrowserPicker) browserOpenCallback(
 				return
 			}
 
-			fyne.Do(picker.fapp.Quit)
+			quitAfterBrowserLaunch(picker.fapp, picker.waitForBrowserFocus)
 		}()
 	}
 }

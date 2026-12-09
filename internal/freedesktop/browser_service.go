@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"gopkg.in/alessio/shellescape.v1"
 
@@ -23,6 +24,9 @@ type BrowserService struct {
 	XdgService          *XdgService
 	DesktopEntryService *DesktopEntryService
 	BrowserIconLoader   BrowserIconLoader
+
+	activationMu          sync.Mutex
+	activationTokenSource func() string
 }
 
 func (b *BrowserService) GetAvailableBrowsers() ([]linkquisition.Browser, error) {
@@ -117,7 +121,7 @@ func (b *BrowserService) GetDefaultBrowser() (linkquisition.Browser, error) {
 
 func (b *BrowserService) OpenUrlWithDefaultBrowser(url string) error {
 	cmd := exec.Command("xdg-open", url)
-	cmd.Env = launchenv.SanitizeEnviron(cmd.Environ())
+	cmd.Env = b.launchEnviron(cmd.Environ())
 
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("failed to open URL %#q with default browser: %v", url, err)
@@ -151,7 +155,7 @@ func (b *BrowserService) OpenUrlWithBrowser(u string, browser *linkquisition.Bro
 	// running hand the URL off and exit immediately, which is why the picker used to
 	// close only in that case.
 	cmd := exec.Command("sh", "-c", command)
-	cmd.Env = launchenv.SanitizeEnviron(cmd.Environ())
+	cmd.Env = b.launchEnviron(cmd.Environ())
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("failed to open URL %#q with browser %#q: %v", u, browser.Name, err)
 	}
@@ -236,4 +240,31 @@ func desktopEntryHasCategory(path, category string) bool { //nolint:unparam // k
 		}
 	}
 	return false
+}
+
+// SetActivationTokenSource registers a function that returns a fresh activation token
+// for the next launched browser, e.g. one requested from the Wayland compositor for
+// the picker window. An empty token keeps the one Linkquisition was started with.
+func (b *BrowserService) SetActivationTokenSource(source func() string) {
+	b.activationMu.Lock()
+	defer b.activationMu.Unlock()
+
+	b.activationTokenSource = source
+}
+
+// launchEnviron returns the environment for a launched browser: the inherited one
+// without Linkquisition's own instance specific variables, carrying a fresh activation
+// token when one is available.
+func (b *BrowserService) launchEnviron(environ []string) []string {
+	environ = launchenv.SanitizeEnviron(environ)
+
+	b.activationMu.Lock()
+	source := b.activationTokenSource
+	b.activationMu.Unlock()
+
+	if source == nil {
+		return environ
+	}
+
+	return launchenv.WithActivationToken(environ, source())
 }
