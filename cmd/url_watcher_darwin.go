@@ -59,6 +59,12 @@ func (a *Application) handleIncomingURL(ctx context.Context, urlToOpen string) {
 			a.Logger.Error("Failed to open incoming URL", "url", processedURL, "error", err)
 		}
 		return
+	case linkquisition.ActionOpenWith:
+		// No picker while the configurator is open: use the first plugin-selected browser,
+		// otherwise fall back to the normal flow below.
+		if a.openWithFirstPluginBrowser(processedURL, result.Browsers) {
+			return
+		}
 	case linkquisition.ActionContinue:
 		// normal flow
 	}

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -204,6 +205,8 @@ type trackingBrowserService struct {
 	openDefaultCalls     int
 	openWithBrowserCalls int
 	lastBrowserUsed      string
+	browsersUsed         []string
+	failingBrowsers      map[string]bool
 }
 
 func (m *trackingBrowserService) GetAvailableBrowsers() ([]linkquisition.Browser, error) {
@@ -222,6 +225,10 @@ func (m *trackingBrowserService) OpenUrlWithDefaultBrowser(_ string) error {
 func (m *trackingBrowserService) OpenUrlWithBrowser(_ string, browser *linkquisition.Browser) error {
 	m.openWithBrowserCalls++
 	m.lastBrowserUsed = browser.Name
+	m.browsersUsed = append(m.browsersUsed, browser.Name)
+	if m.failingBrowsers[browser.Name] {
+		return errors.New("failed to launch " + browser.Name)
+	}
 	return nil
 }
 

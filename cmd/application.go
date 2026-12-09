@@ -151,6 +151,8 @@ func (a *Application) processPlugins(ctx context.Context, urlToOpen string) link
 			return linkquisition.PluginResult{URL: result.URL, Action: linkquisition.ActionWarn, Message: result.Message}
 		case linkquisition.ActionOpenDirect:
 			return linkquisition.PluginResult{URL: result.URL, Action: linkquisition.ActionOpenDirect}
+		case linkquisition.ActionOpenWith:
+			return linkquisition.PluginResult{URL: result.URL, Action: linkquisition.ActionOpenWith, Browsers: result.Browsers}
 		case linkquisition.ActionContinue:
 			urlToOpen = result.URL
 		}
@@ -222,6 +224,8 @@ func (a *Application) RunGUI(ctx context.Context, urlToOpen string) error {
 		return nil
 	case linkquisition.ActionOpenDirect:
 		return a.openInFirstBrowser(processedURL)
+	case linkquisition.ActionOpenWith:
+		return a.openWithPluginBrowsers(ctx, processedURL, result.Browsers)
 	case linkquisition.ActionContinue:
 		// normal flow: match against browser rules or show picker
 	}
@@ -322,6 +326,61 @@ func (a *Application) openWithBrowserOrPicker(ctx context.Context, urlToOpen str
 
 	bp := NewBrowserPicker(a.Fapp, a.BrowserService, browsers, a.SettingsService, a.Logger, a.collectUIHooks())
 	return bp.Run(ctx, urlToOpen)
+}
+
+// resolvePluginBrowsers looks up the browser names selected by a plugin
+// (ActionOpenWith) in the settings and logs the ones that are not configured.
+func (a *Application) resolvePluginBrowsers(names []string) []linkquisition.Browser {
+	found, missing := a.SettingsService.GetSettings().GetBrowsersByName(names)
+	if len(missing) > 0 {
+		a.Logger.Warn("plugin requested unknown browser", "browsers", missing)
+	}
+
+	return found
+}
+
+// openWithPluginBrowsers handles ActionOpenWith: a single configured browser opens
+// the URL directly, several limit the picker to those browsers, and none falls back
+// to the normal flow (rules, then picker).
+func (a *Application) openWithPluginBrowsers(ctx context.Context, urlToOpen string, names []string) error {
+	found := a.resolvePluginBrowsers(names)
+
+	switch len(found) {
+	case 0:
+		return a.openWithBrowserOrPicker(ctx, urlToOpen)
+	case 1:
+		if !a.openWithPluginBrowser(urlToOpen, &found[0]) {
+			return a.openWithBrowserOrPicker(ctx, urlToOpen)
+		}
+
+		return nil
+	default:
+		bp := NewBrowserPicker(a.Fapp, a.BrowserService, found, a.SettingsService, a.Logger, a.collectUIHooks())
+
+		return bp.WithoutRememberChoice().Run(ctx, urlToOpen)
+	}
+}
+
+// openWithFirstPluginBrowser opens the URL with the first configured plugin-selected
+// browser, without a picker (used where no picker can be shown, e.g. while the macOS
+// configurator is open). It returns false when nothing was opened.
+func (a *Application) openWithFirstPluginBrowser(urlToOpen string, names []string) bool {
+	found := a.resolvePluginBrowsers(names)
+
+	return len(found) > 0 && a.openWithPluginBrowser(urlToOpen, &found[0])
+}
+
+// openWithPluginBrowser launches a plugin-selected browser and logs a failure.
+func (a *Application) openWithPluginBrowser(urlToOpen string, browser *linkquisition.Browser) bool {
+	a.Logger.Debug(fmt.Sprintf("opening URL %#q with plugin-selected browser %#q", urlToOpen, browser.Name))
+
+	if err := a.BrowserService.OpenUrlWithBrowser(urlToOpen, browser); err != nil {
+		a.Logger.Warn("failed to open URL with plugin-selected browser", "browser", browser.Name, "url", urlToOpen, "error", err)
+
+		return false
+	}
+
+	return true
 }
 
 func (a *Application) shutdownPlugins(parent context.Context) {
