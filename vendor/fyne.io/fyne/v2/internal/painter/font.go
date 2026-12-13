@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"image/color"
 	"image/draw"
+	"maps"
 	"math"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -138,21 +138,15 @@ func CachedFontFace(style fyne.TextStyle, source fyne.Resource, o fyne.CanvasObj
 		return val
 	}
 
-	th := theme.CurrentForWidget(o)
-	font1 := th.Font(style)
-	// A scope's faces differ from the app's only by its theme's font, and every
-	// ThemeOverride makes a new scope on each Refresh. Key by that font so that
-	// scopes share an entry rather than each adding one that is never freed.
-	id := cacheID{style: style, font: font1}
-	if !hashable(font1) {
-		id = cacheID{style: style}
-		if o != nil { // for overridden themes get the cache key right
-			id.scope = cache.WidgetScopeID(o)
-		}
+	id := cacheID{style: style}
+	if o != nil { // for overridden themes get the cache key right
+		id.scope = cache.WidgetScopeID(o)
 	}
 
 	val, ok := fontCache.Load(id)
 	if !ok {
+		th := theme.CurrentForWidget(o)
+		font1 := th.Font(style)
 		var faces *dynamicFontMap
 
 		// Skip any nil fallback fonts — they can be nil when built with
@@ -205,6 +199,33 @@ func ClearFontCache() {
 	runBufferMut.Unlock()
 }
 
+// ReleaseFontScope drops the faces cached for a theme scope that is no longer in use,
+// and the strings shaped with them.
+func ReleaseFontScope(scope string) {
+	if scope == "" {
+		return
+	}
+	var released []*dynamicFontMap
+	fontCache.Range(func(id cacheID, item *FontCacheItem) bool {
+		if id.scope == scope {
+			fontCache.Delete(id)
+			if faces, ok := item.Fonts.(*dynamicFontMap); ok {
+				released = append(released, faces)
+			}
+		}
+		return true
+	})
+	if len(released) == 0 {
+		return
+	}
+
+	runBufferMut.Lock()
+	maps.DeleteFunc(shapeCache, func(key shapeKey, _ *shapedString) bool {
+		return slices.Contains(released, key.faces)
+	})
+	runBufferMut.Unlock()
+}
+
 // DrawString draws a string into an image.
 func DrawString(dst draw.Image, s string, color color.Color, f shaping.Fontmap, fontSize, scale float32, style fyne.TextStyle) {
 	DrawStringOffset(dst, s, color, f, fontSize, scale, style, 0)
@@ -230,11 +251,6 @@ func DrawStringOffset(dst draw.Image, s string, color color.Color, f shaping.Fon
 
 		r.DrawShapedRunAt(run, dst, int(x)-offset, yPix)
 	})
-}
-
-// hashable reports whether res can be used as a map key.
-func hashable(res fyne.Resource) bool {
-	return res != nil && reflect.ValueOf(res).Comparable()
 }
 
 func loadMeasureFont(data fyne.Resource) *font.Face {
@@ -471,6 +487,7 @@ func layoutRun(out shaping.Output, x, scale float32, cb func(shaping.Output, flo
 
 			adv = 0
 			start = i + 1
+			continue
 		}
 		adv += g.Advance
 	}
@@ -625,7 +642,6 @@ type FontCacheItem struct {
 
 type cacheID struct {
 	style fyne.TextStyle
-	font  fyne.Resource
 	scope string
 }
 
