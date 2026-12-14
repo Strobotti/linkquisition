@@ -1,4 +1,4 @@
-# fyne.io/fyne/v2 v2.8.3
+# fyne.io/fyne/v2 v2.8.4
 ## explicit; go 1.22.0
 fyne.io/fyne/v2
 fyne.io/fyne/v2/app
@@ -37,6 +37,7 @@ fyne.io/fyne/v2/internal/metadata
 fyne.io/fyne/v2/internal/painter
 fyne.io/fyne/v2/internal/painter/gl
 fyne.io/fyne/v2/internal/painter/software
+fyne.io/fyne/v2/internal/refresh
 fyne.io/fyne/v2/internal/repository
 fyne.io/fyne/v2/internal/repository/mime
 fyne.io/fyne/v2/internal/scale
@@ -79,7 +80,7 @@ github.com/clipperhouse/uax29/v2/graphemes
 ## explicit; go 1.23
 github.com/fsnotify/fsnotify
 github.com/fsnotify/fsnotify/internal
-# github.com/fyne-io/gl-js v0.2.1-0.20260315212741-029c47fd27e8
+# github.com/fyne-io/gl-js v0.2.1-0.20261121122654-840fe93a293a
 ## explicit; go 1.19
 github.com/fyne-io/gl-js
 # github.com/fyne-io/glfw-js v0.4.0
