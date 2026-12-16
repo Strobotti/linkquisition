@@ -52,6 +52,10 @@ type BrowserPicker struct {
 	privateSupported bool
 	pickerCanvas     fyne.Canvas
 	pickerWindow     fyne.Window
+
+	// hideRememberChoice hides the "remember choice" option, e.g. when a plugin limited
+	// the browser list and a URL rule for the chosen browser would be misleading.
+	hideRememberChoice bool
 }
 
 func NewBrowserPicker(
@@ -70,6 +74,13 @@ func NewBrowserPicker(
 		logger:          logger,
 		uiHooks:         uiHooks,
 	}
+}
+
+// WithoutRememberChoice hides the "remember choice" option in the picker.
+func (picker *BrowserPicker) WithoutRememberChoice() *BrowserPicker {
+	picker.hideRememberChoice = true
+
+	return picker
 }
 
 // urlOpener returns a URLOpener function that opens URLs using the browser service,
@@ -146,7 +157,9 @@ func (picker *BrowserPicker) Run(_ context.Context, urlToOpen string) error {
 
 	widgets = append(widgets, picker.buildURLDisplay(urlToOpen, w)...)
 	widgets = append(widgets, picker.buildPrivateModeControls(w)...)
-	widgets = append(widgets, picker.buildRememberCheck(urlToOpen, remember, rememberMatchType)...)
+	if !picker.hideRememberChoice {
+		widgets = append(widgets, picker.buildRememberCheck(urlToOpen, remember, rememberMatchType)...)
+	}
 
 	if !settings.Ui.HideKeyboardGuideLabel {
 		widgets = append(widgets, picker.buildKeyboardGuide()...)

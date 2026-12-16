@@ -20,6 +20,18 @@ const (
 
 	// ActionOpenDirect bypasses browser matching and opens the URL in the first available browser.
 	ActionOpenDirect
+
+	// ActionOpenWith opens the URL with the browsers named in PluginResult.Browsers,
+	// bypassing browser matching rules. Names refer to configured browser entries
+	// (settings "browsers[].name"), are compared case-insensitively, and may refer to
+	// hidden entries. One configured name opens the URL directly; several show the
+	// browser picker limited to those browsers (without the "remember choice" option).
+	// Unknown names are ignored; if none is configured, the normal flow (rules, then
+	// picker) is used. A directly opened entry keeps its configured PrivateMode, as with
+	// match rules. On macOS, while the configurator window is open (no picker can be
+	// shown), the first configured name is used. The plugin chain always ends here,
+	// regardless of ContinueChain.
+	ActionOpenWith
 )
 
 // PluginResult represents what a plugin wants to happen with the URL.
@@ -33,9 +45,14 @@ type PluginResult struct {
 	// Message is shown to the user when Action is ActionBlock or ActionWarn.
 	Message string
 
+	// Browsers lists the names of configured browser entries to open the URL with
+	// when Action is ActionOpenWith. Ignored for other actions.
+	Browsers []string
+
 	// ContinueChain indicates whether subsequent plugins should still run.
 	// Default (false) means stop the chain when Action is not ActionContinue.
 	// When Action is ActionContinue, the chain always continues regardless of this field.
+	// When Action is ActionOpenWith, the chain always stops regardless of this field.
 	ContinueChain bool
 }
 
