@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.1](https://github.com/Strobotti/linkquisition/compare/v3.3.0...v3.3.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* resolve macOS browser apps without Spotlight ([#239](https://github.com/Strobotti/linkquisition/issues/239)) ([b54e6c7](https://github.com/Strobotti/linkquisition/commit/b54e6c7715c39405b6eef3dd4520370b86016349))
+
 ## [3.3.0](https://github.com/Strobotti/linkquisition/compare/v3.2.0...v3.3.0) (2026-11-20)
 
 
