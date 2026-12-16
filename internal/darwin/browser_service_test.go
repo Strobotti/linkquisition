@@ -289,17 +289,12 @@ func TestGetHTTPHandlers_ScansAppDirectories(t *testing.T) {
 	}
 	writePlist(t, nonBrowserPlist, nonBrowserData)
 
-	// Create a BrowserService and override the directory scanning
-	// We test parseBrowserPlist indirectly through the directory scan logic
-	// by verifying our test plist is correctly parsed
-	bundleID, name, isHTTPHandler := parseBrowserPlist(plistPath, "TestBrowser.app")
-	assert.True(t, isHTTPHandler)
-	assert.Equal(t, "com.test.browser", bundleID)
-	assert.Equal(t, "Test Browser", name)
+	entries := scanHTTPHandlers([]string{filepath.Join(appDir, "missing"), appDir})
 
-	// Non-browser should not be detected
-	_, _, isHTTPHandler = parseBrowserPlist(nonBrowserPlist, "TextEditor.app")
-	assert.False(t, isHTTPHandler)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "com.test.browser", entries[0].BundleID)
+	assert.Equal(t, "Test Browser", entries[0].Name)
+	assert.Equal(t, filepath.Join(appDir, "TestBrowser.app"), entries[0].Path)
 }
 
 func TestGetAvailableBrowsers_NoDuplicates(t *testing.T) {
@@ -485,4 +480,55 @@ func writePlist(t *testing.T, path string, data interface{}) {
 
 	encoder := plist.NewEncoder(f)
 	require.NoError(t, encoder.Encode(data))
+}
+
+// Browser discovery and app lookup must agree even when Spotlight has no index.
+func TestGetAppPathForBundleID_WithoutSpotlight(t *testing.T) {
+	home := t.TempDir()
+	appPath := filepath.Join(home, "Applications", "Renamed Browser.app")
+	writePlist(t, filepath.Join(appPath, "Contents", "Info.plist"), map[string]interface{}{
+		"CFBundleIdentifier": "com.example.unindexed.browser",
+		"CFBundleURLTypes": []interface{}{
+			map[string]interface{}{
+				"CFBundleURLSchemes": []interface{}{"https"},
+			},
+		},
+	})
+	t.Setenv("HOME", home)
+	// No external lookup tool is available; local app discovery must be sufficient.
+	t.Setenv("PATH", t.TempDir())
+
+	path, err := getAppPathForBundleID("com.example.unindexed.browser")
+
+	require.NoError(t, err)
+	assert.Equal(t, appPath, path)
+}
+
+func TestGetIconForBrowser_WithoutSpotlight(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	svc := &BrowserService{}
+	for _, browser := range []linkquisition.Browser{
+		{Name: "Firefox", Command: "org.mozilla.firefox"},
+		{Name: "Google Chrome", Command: "com.google.Chrome"},
+		{Name: "Safari", Command: "com.apple.Safari"},
+	} {
+		t.Run(browser.Name, func(t *testing.T) {
+			appPath := filepath.Join("/Applications", browser.Name+".app")
+			if _, err := os.Stat(appPath); err != nil {
+				t.Skip("browser is not installed")
+			}
+
+			path, err := getAppPathForBundleID(browser.Command)
+			require.NoError(t, err)
+			assert.Equal(t, appPath, path)
+			icon, err := svc.GetIconForBrowser(&browser)
+			require.NoError(t, err)
+			assert.NotEmpty(t, icon)
+			// Profile launches use the same path to resolve the browser executable.
+			executable, err := getExecutableNameFromApp(path)
+			require.NoError(t, err)
+			_, err = os.Stat(filepath.Join(path, "Contents", "MacOS", executable))
+			require.NoError(t, err)
+		})
+	}
 }

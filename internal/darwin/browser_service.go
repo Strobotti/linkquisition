@@ -68,10 +68,19 @@ func (b *BrowserService) GetAvailableBrowsers() ([]linkquisition.Browser, error)
 	return browsers, nil
 }
 
-func (b *BrowserService) getHTTPHandlers() ([]lsRegisterEntry, error) {
-	homeDir, _ := os.UserHomeDir()
-	appDirs := []string{"/Applications", filepath.Join(homeDir, "Applications")}
+func applicationDirectories() []string {
+	dirs := []string{"/Applications"}
+	if homeDir, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(homeDir, "Applications"))
+	}
+	return dirs
+}
 
+func (b *BrowserService) getHTTPHandlers() ([]lsRegisterEntry, error) {
+	return scanHTTPHandlers(applicationDirectories()), nil
+}
+
+func scanHTTPHandlers(appDirs []string) []lsRegisterEntry {
 	var entries []lsRegisterEntry
 	seen := make(map[string]bool)
 
@@ -110,7 +119,7 @@ func (b *BrowserService) getHTTPHandlers() ([]lsRegisterEntry, error) {
 		}
 	}
 
-	return entries, nil
+	return entries
 }
 
 // parseBrowserPlist extracts bundle ID, display name, and whether the app handles HTTP/HTTPS URLs.
@@ -362,6 +371,15 @@ func (b *BrowserService) GetIconForBrowser(browser *linkquisition.Browser) ([]by
 }
 
 func getAppPathForBundleID(bundleID string) (string, error) {
+	// Use the same on-disk scan as browser discovery. Spotlight may be disabled,
+	// incomplete, or rebuilding even though the browser is installed.
+	for _, entry := range scanHTTPHandlers(applicationDirectories()) {
+		if entry.BundleID == bundleID {
+			return entry.Path, nil
+		}
+	}
+
+	// Retain Spotlight as a fallback for apps outside the standard directories.
 	// Pass the query as a single argument to mdfind — bundleID is not interpolated into a shell
 	query := "kMDItemCFBundleIdentifier == '" + bundleID + "'"
 	cmd := exec.Command("mdfind", query)
