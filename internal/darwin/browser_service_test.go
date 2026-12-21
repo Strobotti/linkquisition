@@ -3,6 +3,9 @@
 package darwin
 
 import (
+	"bytes"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -452,6 +455,38 @@ func TestGetIconForBrowser_UnknownBundleID(t *testing.T) {
 
 	_, err := svc.GetIconForBrowser(&browser)
 	assert.Error(t, err)
+}
+
+func TestGetIconForBrowser_CustomIconPath(t *testing.T) {
+	var pngData bytes.Buffer
+	require.NoError(t, png.Encode(&pngData, image.NewRGBA(image.Rect(0, 0, 1, 1))))
+
+	iconPath := filepath.Join(t.TempDir(), "profile-icon.png")
+	require.NoError(t, os.WriteFile(iconPath, pngData.Bytes(), 0600))
+
+	svc := &BrowserService{}
+	browser := linkquisition.Browser{
+		Name:     "Chrome Profile",
+		Command:  "com.nonexistent.fake.browser",
+		IconPath: iconPath,
+	}
+
+	iconData, err := svc.GetIconForBrowser(&browser)
+	require.NoError(t, err)
+	assert.Equal(t, pngData.Bytes(), iconData)
+}
+
+func TestGetIconForBrowser_InvalidIconPathFallsBackToAppIcon(t *testing.T) {
+	svc := &BrowserService{}
+	browser := linkquisition.Browser{
+		Name:     "Safari",
+		Command:  "com.apple.Safari",
+		IconPath: filepath.Join(t.TempDir(), "missing-icon.png"),
+	}
+
+	iconData, err := svc.GetIconForBrowser(&browser)
+	require.NoError(t, err)
+	assert.NotEmpty(t, iconData)
 }
 
 func TestGetAppPathForBundleID_Safari(t *testing.T) {

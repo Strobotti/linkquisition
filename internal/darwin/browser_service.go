@@ -339,6 +339,14 @@ LSSetDefaultHandlerForURLScheme("https" as CFString, bundleID)
 }
 
 func (b *BrowserService) GetIconForBrowser(browser *linkquisition.Browser) ([]byte, error) {
+	// Prefer a custom icon when configured, for example a distinct icon per
+	// browser profile. Fall back to the app bundle icon if it cannot be loaded.
+	if browser.IconPath != "" {
+		if iconData, errLoad := loadIconData(browser.IconPath); errLoad == nil && len(iconData) > 0 {
+			return iconData, nil
+		}
+	}
+
 	// Find the app bundle by bundle ID and extract its icon
 	appPath, err := getAppPathForBundleID(browser.Command)
 	if err != nil {
@@ -350,7 +358,17 @@ func (b *BrowserService) GetIconForBrowser(browser *linkquisition.Browser) ([]by
 		return nil, fmt.Errorf("no icon found for %s", browser.Name)
 	}
 
-	// Decode the .icns file natively and encode as PNG
+	return loadIconData(iconPath)
+}
+
+// loadIconData returns PNG icon bytes for iconPath. ICNS files are decoded and
+// re-encoded as PNG; other files (for example a custom PNG icon) are returned
+// as-is.
+func loadIconData(iconPath string) ([]byte, error) {
+	if !strings.HasSuffix(strings.ToLower(iconPath), ".icns") {
+		return os.ReadFile(iconPath)
+	}
+
 	f, err := os.Open(iconPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open icon file: %v", err)
