@@ -59,10 +59,12 @@ and *rule* subcommands).
 	selecting a browser; it is a launch-time option and is not saved in config.
 
 *iconPath* (string, optional)
-	Absolute path to the browser icon file (e.g. _.png_). Populated
-	automatically during browser scan from the _.desktop_ file's _Icon=_
-	field. Can be set manually for custom browsers that are not discovered
-	by scan.
+	Absolute path to the browser icon file (e.g. _.png_, or _.icns_ on macOS).
+	On Linux it is populated automatically during browser scan from the
+	_.desktop_ file's _Icon=_ field. On macOS the app bundle icon is used by
+	default; set this field to override it, for example to give each browser
+	profile a distinct icon. If the custom icon cannot be loaded, the icon is
+	resolved from the browser itself.
 
 *hidden* (boolean)
 	If _true_, the browser is not shown in the picker but rules still apply.

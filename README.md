@@ -391,7 +391,7 @@ task package:deb # results in dist/linkquisition_0.0.0_amd64.deb
 
 Scanning detects the profiles of Chromium-family browsers (Chrome, Chromium, Edge, Brave) and Firefox. Each profile
 appears in the picker as its own entry, for example `Google Chrome — Work`, so you can open a link in a specific profile
-with a single click or number key.
+with a single click or number key. Individual entries can override their picker icon with `iconPath` in `config.json`.
 
 Detection reads each browser's standard profile data:
 
