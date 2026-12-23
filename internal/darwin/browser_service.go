@@ -5,6 +5,8 @@ package darwin
 import (
 	"bytes"
 	"fmt"
+	"image"
+	_ "image/jpeg"
 	"image/png"
 	"os"
 	"os/exec"
@@ -362,30 +364,50 @@ func (b *BrowserService) GetIconForBrowser(browser *linkquisition.Browser) ([]by
 }
 
 // loadIconData returns PNG icon bytes for iconPath. ICNS files are decoded and
-// re-encoded as PNG; other files (for example a custom PNG icon) are returned
-// as-is.
+// re-encoded as PNG; SVG files are returned as-is; raster images (PNG/JPEG) are
+// validated before being returned so a corrupt file falls back to the bundle
+// icon.
 func loadIconData(iconPath string) ([]byte, error) {
-	if !strings.HasSuffix(strings.ToLower(iconPath), ".icns") {
-		return os.ReadFile(iconPath)
-	}
-
-	f, err := os.Open(iconPath)
+	data, err := os.ReadFile(iconPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open icon file: %v", err)
 	}
-	defer f.Close()
-
-	img, err := icns.Decode(f)
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode icns: %v", err)
+	if len(data) == 0 {
+		return nil, fmt.Errorf("icon file is empty")
 	}
 
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil, fmt.Errorf("failed to encode icon as PNG: %v", err)
+	if strings.HasSuffix(strings.ToLower(iconPath), ".icns") {
+		img, err := icns.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode icns: %v", err)
+		}
+
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			return nil, fmt.Errorf("failed to encode icon as PNG: %v", err)
+		}
+
+		return buf.Bytes(), nil
 	}
 
-	return buf.Bytes(), nil
+	if isSVGIconData(data) {
+		return data, nil
+	}
+
+	if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
+		return nil, fmt.Errorf("failed to decode icon: %v", err)
+	}
+
+	return data, nil
+}
+
+func isSVGIconData(data []byte) bool {
+	head := strings.ToLower(string(data))
+	if len(head) > 64 {
+		head = head[:64]
+	}
+	head = strings.TrimSpace(head)
+	return strings.HasPrefix(head, "<svg") || strings.HasPrefix(head, "<?xml") || strings.HasPrefix(head, "<!doctype svg")
 }
 
 func getAppPathForBundleID(bundleID string) (string, error) {

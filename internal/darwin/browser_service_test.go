@@ -489,6 +489,41 @@ func TestGetIconForBrowser_InvalidIconPathFallsBackToAppIcon(t *testing.T) {
 	assert.NotEmpty(t, iconData)
 }
 
+func TestGetIconForBrowser_CorruptCustomIconFallsBackToAppIcon(t *testing.T) {
+	iconPath := filepath.Join(t.TempDir(), "corrupt.png")
+	require.NoError(t, os.WriteFile(iconPath, []byte("not a valid png"), 0600))
+
+	svc := &BrowserService{}
+	browser := linkquisition.Browser{
+		Name:     "Safari",
+		Command:  "com.apple.Safari",
+		IconPath: iconPath,
+	}
+
+	iconData, err := svc.GetIconForBrowser(&browser)
+	require.NoError(t, err)
+	require.True(t, len(iconData) > 8)
+	pngMagic := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
+	assert.Equal(t, pngMagic, iconData[:8], "fallback icon should be the app bundle PNG")
+}
+
+func TestGetIconForBrowser_CustomSVGIcon(t *testing.T) {
+	svgData := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>`)
+	iconPath := filepath.Join(t.TempDir(), "custom.svg")
+	require.NoError(t, os.WriteFile(iconPath, svgData, 0600))
+
+	svc := &BrowserService{}
+	browser := linkquisition.Browser{
+		Name:     "Custom SVG",
+		Command:  "com.nonexistent.fake.browser",
+		IconPath: iconPath,
+	}
+
+	iconData, err := svc.GetIconForBrowser(&browser)
+	require.NoError(t, err)
+	assert.Equal(t, svgData, iconData)
+}
+
 func TestGetAppPathForBundleID_Safari(t *testing.T) {
 	// Safari should always exist on macOS
 	path, err := getAppPathForBundleID("com.apple.Safari")
