@@ -5,6 +5,8 @@ package darwin
 import (
 	"bytes"
 	"fmt"
+	"image"
+	_ "image/jpeg"
 	"image/png"
 	"os"
 	"os/exec"
@@ -339,6 +341,14 @@ LSSetDefaultHandlerForURLScheme("https" as CFString, bundleID)
 }
 
 func (b *BrowserService) GetIconForBrowser(browser *linkquisition.Browser) ([]byte, error) {
+	// Prefer a custom icon when configured, for example a distinct icon per
+	// browser profile. Fall back to the app bundle icon if it cannot be loaded.
+	if browser.IconPath != "" {
+		if iconData, errLoad := loadIconData(browser.IconPath); errLoad == nil && len(iconData) > 0 {
+			return iconData, nil
+		}
+	}
+
 	// Find the app bundle by bundle ID and extract its icon
 	appPath, err := getAppPathForBundleID(browser.Command)
 	if err != nil {
@@ -350,24 +360,54 @@ func (b *BrowserService) GetIconForBrowser(browser *linkquisition.Browser) ([]by
 		return nil, fmt.Errorf("no icon found for %s", browser.Name)
 	}
 
-	// Decode the .icns file natively and encode as PNG
-	f, err := os.Open(iconPath)
+	return loadIconData(iconPath)
+}
+
+// loadIconData returns PNG icon bytes for iconPath. ICNS files are decoded and
+// re-encoded as PNG; SVG files are returned as-is; raster images (PNG/JPEG) are
+// validated before being returned so a corrupt file falls back to the bundle
+// icon.
+func loadIconData(iconPath string) ([]byte, error) {
+	data, err := os.ReadFile(iconPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open icon file: %v", err)
 	}
-	defer f.Close()
-
-	img, err := icns.Decode(f)
-	if err != nil {
-		return nil, fmt.Errorf("failed to decode icns: %v", err)
+	if len(data) == 0 {
+		return nil, fmt.Errorf("icon file is empty")
 	}
 
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil, fmt.Errorf("failed to encode icon as PNG: %v", err)
+	if strings.HasSuffix(strings.ToLower(iconPath), ".icns") {
+		img, err := icns.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode icns: %v", err)
+		}
+
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			return nil, fmt.Errorf("failed to encode icon as PNG: %v", err)
+		}
+
+		return buf.Bytes(), nil
 	}
 
-	return buf.Bytes(), nil
+	if isSVGIconData(data) {
+		return data, nil
+	}
+
+	if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
+		return nil, fmt.Errorf("failed to decode icon: %v", err)
+	}
+
+	return data, nil
+}
+
+func isSVGIconData(data []byte) bool {
+	head := strings.ToLower(string(data))
+	if len(head) > 64 {
+		head = head[:64]
+	}
+	head = strings.TrimSpace(head)
+	return strings.HasPrefix(head, "<svg") || strings.HasPrefix(head, "<?xml") || strings.HasPrefix(head, "<!doctype svg")
 }
 
 func getAppPathForBundleID(bundleID string) (string, error) {
