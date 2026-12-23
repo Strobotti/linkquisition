@@ -30,8 +30,9 @@ type Application struct {
 	BrowserService  linkquisition.BrowserService
 	SettingsService linkquisition.SettingsService
 
-	Logger  *slog.Logger
-	plugins []linkquisition.Plugin
+	Logger   *slog.Logger
+	plugins  []linkquisition.Plugin
+	fyneOnce sync.Once
 }
 
 // applyTheme configures the Fyne app theme based on the user's ui.theme setting.
@@ -83,28 +84,44 @@ func setupLogger(settingsService linkquisition.SettingsService) *slog.Logger {
 	return slog.New(slog.NewTextHandler(logWriter, logHandlerOpts))
 }
 
-// NewApplication creates the shared Fyne application around platform-specific services.
+// NewApplication creates the platform services and plugin chain without
+// initializing Fyne. The GUI is initialized lazily by ensureFyneApp when a
+// window is needed, so rule-matched URLs can open without starting OpenGL.
 func NewApplication() *Application {
-	app.SetMetadata(fyne.AppMetadata{
-		ID:         "com.strobotti.linkquisition",
-		Name:       "Linkquisition",
-		Migrations: map[string]bool{"fyneDo": true},
-	})
-
-	fapp := app.New()
 	browserService, settingsService := newPlatformServices()
-	applyTheme(fapp, settingsService)
 
 	logger := setupLogger(settingsService)
 	plugins := loadApplicationPlugins(settingsService, logger)
 
 	return &Application{
-		Fapp:            fapp,
 		BrowserService:  browserService,
 		SettingsService: settingsService,
 		Logger:          logger,
 		plugins:         plugins,
 	}
+}
+
+// ensureFyneApp initializes the shared Fyne application once, on first use.
+func (a *Application) ensureFyneApp() {
+	a.fyneOnce.Do(func() {
+		app.SetMetadata(fyne.AppMetadata{
+			ID:         "com.strobotti.linkquisition",
+			Name:       "Linkquisition",
+			Migrations: map[string]bool{"fyneDo": true},
+		})
+
+		a.Fapp = app.New()
+		applyTheme(a.Fapp, a.SettingsService)
+	})
+}
+
+// quitOnCancel ensures the GUI is initialized and registers a context handler
+// that quits the Fyne event loop if the context is canceled.
+func (a *Application) quitOnCancel(ctx context.Context) func() bool {
+	a.ensureFyneApp()
+	return context.AfterFunc(ctx, func() {
+		fyne.Do(a.Fapp.Quit)
+	})
 }
 
 // rotateLogFile checks the log file size and rotates it if it exceeds the threshold.
@@ -169,16 +186,13 @@ func (a *Application) processPlugins(
 func (a *Application) RunGUI(ctx context.Context, urlToOpen string) error {
 	defer a.shutdownPlugins(ctx)
 
-	stopOnCancel := context.AfterFunc(ctx, func() {
-		fyne.Do(a.Fapp.Quit)
-	})
-	defer stopOnCancel()
-
 	// Initialize localization before any UI strings are used
 	i18n.Init(a.SettingsService.GetSettings().Locale)
 
 	if urlToOpen == "" {
 		a.Logger.Debug("Starting configurator (no URL argument)")
+		stopOnCancel := a.quitOnCancel(ctx)
+		defer stopOnCancel()
 
 		// Start watching for URLs arriving via platform events (macOS Apple Events)
 		// while the configurator is open.
@@ -214,9 +228,13 @@ func (a *Application) RunGUI(ctx context.Context, urlToOpen string) error {
 
 	switch action {
 	case linkquisition.ActionBlock:
+		stopOnCancel := a.quitOnCancel(ctx)
+		defer stopOnCancel()
 		a.showBlockDialog(message)
 		return nil
 	case linkquisition.ActionWarn:
+		stopOnCancel := a.quitOnCancel(ctx)
+		defer stopOnCancel()
 		a.showWarnDialog(processedURL, message)
 		return nil
 	case linkquisition.ActionOpenDirect:
@@ -318,6 +336,9 @@ func (a *Application) openWithBrowserOrPicker(ctx context.Context, urlToOpen str
 		}
 		a.Logger.Warn("browsers not configured, falling back to system settings")
 	}
+
+	stopOnCancel := a.quitOnCancel(ctx)
+	defer stopOnCancel()
 
 	bp := NewBrowserPicker(a.Fapp, a.BrowserService, browsers, a.SettingsService, a.Logger, a.collectUIHooks())
 	return bp.Run(ctx, urlToOpen)

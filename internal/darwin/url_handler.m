@@ -1,11 +1,16 @@
 #include "url_handler.h"
 
+// Set when a URL/document Apple Event has been handled so PumpEvents can stop
+// waiting immediately instead of blocking until the timeout expires.
+static volatile int gURLReceived = 0;
+
 @implementation GoPasser
 
 + (void)handleGetURLEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)replyEvent {
     NSString *urlStr = [[event paramDescriptorForKeyword:keyDirectObject] stringValue];
     if (urlStr != nil) {
         HandleURL((char *)[urlStr UTF8String]);
+        gURLReceived = 1;
     }
 }
 
@@ -25,6 +30,7 @@
                 urlStr = [[NSURL fileURLWithPath:urlStr] absoluteString];
             }
             HandleURL((char *)[urlStr UTF8String]);
+            gURLReceived = 1;
             break; // Only handle the first document
         }
     }
@@ -45,14 +51,16 @@ void StartURLHandler(void) {
 }
 
 void PumpEvents(double seconds) {
+    gURLReceived = 0;
+
     // Ensure NSApplication is initialized
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [NSApp finishLaunching];
 
-    // Process events for the specified duration
+    // Process events until a URL arrives or the timeout expires
     NSDate *until = [NSDate dateWithTimeIntervalSinceNow:seconds];
-    while (true) {
+    while (!gURLReceived) {
         NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny
                                            untilDate:until
                                               inMode:NSDefaultRunLoopMode

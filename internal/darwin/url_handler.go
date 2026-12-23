@@ -27,7 +27,8 @@ func RegisterURLHandler() {
 	C.StartURLHandler()
 }
 
-// PumpEvents runs the macOS run loop briefly to allow pending Apple Events to be delivered.
+// PumpEvents runs the macOS run loop until a URL/document event is handled or the
+// timeout expires.
 func PumpEvents(seconds float64) {
 	C.PumpEvents(C.double(seconds))
 }
