@@ -1,4 +1,4 @@
-# fyne.io/fyne/v2 v2.8.4
+# fyne.io/fyne/v2 v2.8.5
 ## explicit; go 1.22.0
 fyne.io/fyne/v2
 fyne.io/fyne/v2/app
