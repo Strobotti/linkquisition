@@ -27,7 +27,7 @@ func (picker *BrowserPicker) makeBrowserButton(
 	if err != nil {
 		picker.logger.Debug("Failed to load browser icon", "browser", browser.Name, "error", err)
 	} else {
-		icon = fyne.NewStaticResource("icon.png", iconBytes)
+		icon = browserIconResource(iconBytes)
 	}
 
 	return widget.NewButtonWithIcon(
@@ -59,7 +59,7 @@ func (picker *BrowserPicker) makeHorizontalBrowserButton(
 		placeholder.Alignment = fyne.TextAlignCenter
 		iconWidget = container.NewStack(bg, container.NewCenter(placeholder))
 	} else {
-		res := fyne.NewStaticResource("icon.png", iconBytes)
+		res := browserIconResource(iconBytes)
 		img := canvas.NewImageFromResource(res)
 		img.FillMode = canvas.ImageFillContain
 		img.SetMinSize(fyne.NewSize(horizontalButtonIconSize, horizontalButtonIconSize))

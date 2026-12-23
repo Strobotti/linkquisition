@@ -87,7 +87,7 @@ func (c *Configurator) buildBrowserIconPreview(b *linkquisition.BrowserSettings)
 	if err != nil || len(iconBytes) == 0 {
 		return nil
 	}
-	iconRes := fyne.NewStaticResource("browser-icon.png", iconBytes)
+	iconRes := browserIconResource(iconBytes)
 	img := canvas.NewImageFromResource(iconRes)
 	img.SetMinSize(fyne.NewSize(32, 32)) //nolint:mnd
 	img.FillMode = canvas.ImageFillContain
