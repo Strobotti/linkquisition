@@ -45,6 +45,8 @@ modules:
         -o /app/lib/linkquisition/plugins/sanitize.so ./plugins/sanitize/
       - go build -buildmode=plugin -trimpath -buildvcs=false
         -o /app/lib/linkquisition/plugins/defang.so ./plugins/defang/
+      - go build -buildmode=plugin -trimpath -buildvcs=false
+        -o /app/lib/linkquisition/plugins/mimeroute.so ./plugins/mimeroute/
 
       # Install desktop file (rename to match Flatpak app ID)
       - sed 's/Icon=linkquisition/Icon=io.github.strobotti.linkquisition/'

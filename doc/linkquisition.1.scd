@@ -125,9 +125,10 @@ Linkquisition as the handler for http/https URLs.
 
 *test-url* _URL_
 	Simulate opening a URL without actually opening it. Traces each plugin's
-	effect on the URL (modified, blocked, warned) and shows which browser
-	would be selected by the matching rules. Useful for debugging plugin
-	configurations and match rules.
+	effect on the URL (modified, blocked, warned, opened with plugin-selected
+	browsers) and shows which browser would be selected by the matching rules,
+	or which plugin-selected browsers would be used. Useful for debugging
+	plugin configurations and match rules.
 
 # KEYBOARD SHORTCUTS
 

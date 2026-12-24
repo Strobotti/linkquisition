@@ -34,6 +34,8 @@ Motivation behind this project is:
     - Manually add a browser to the list (for example, to open a URL in a different profile)
     - Rename any browser in the configuration screen; the name is kept when re-scanning
     - Remember the choice for a given site
+    - Plugins can choose the browser or app, e.g. open PDFs in a document viewer and videos in a media player based on
+      the content type ([MIME Route](./plugins/README.md#mime-route--plugin) plugin)
 - keyboard-shortcuts
     - `Enter` to open the URL in the default browser
     - `Ctrl+C` to just copy the URL to clipboard and close the window

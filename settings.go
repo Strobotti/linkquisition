@@ -407,19 +407,63 @@ func (s *Settings) GetMatchingBrowser(u string) (*Browser, error) {
 		if !s.Browsers[i].MatchesUrl(u) {
 			continue
 		}
-		return &Browser{
-			Name:             s.Browsers[i].Name,
-			Command:          s.Browsers[i].Command,
-			IconPath:         s.Browsers[i].IconPath,
-			ProfileName:      s.Browsers[i].ProfileName,
-			ProfilePath:      s.Browsers[i].ProfilePath,
-			ProfileType:      s.Browsers[i].ProfileType,
-			ProfileIsDefault: s.Browsers[i].ProfileIsDefault,
-			PrivateMode:      s.Browsers[i].PrivateMode,
-		}, nil
+		browser := browserFromSettings(&s.Browsers[i])
+		return &browser, nil
 	}
 
 	return nil, ErrNoMatchFound
+}
+
+// GetBrowsersByName returns the configured browsers with the given names, in the
+// order requested. Names are trimmed and compared case-insensitively, hidden
+// browsers are included, and repeated or empty names are ignored.
+func (s *Settings) GetBrowsersByName(names []string) (found []Browser, missing []string) {
+	seen := make(map[string]bool, len(names))
+
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		key := strings.ToLower(name)
+		if name == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+
+		if b := s.findBrowserSettingsByName(name); b != nil {
+			found = append(found, browserFromSettings(b))
+		} else {
+			missing = append(missing, name)
+		}
+	}
+
+	return found, missing
+}
+
+func (s *Settings) findBrowserSettingsByName(name string) *BrowserSettings {
+	if s == nil {
+		return nil
+	}
+
+	for i := range s.Browsers {
+		if strings.EqualFold(s.Browsers[i].Name, name) {
+			return &s.Browsers[i]
+		}
+	}
+
+	return nil
+}
+
+// browserFromSettings converts a configured browser entry into a launchable Browser.
+func browserFromSettings(b *BrowserSettings) Browser {
+	return Browser{
+		Name:             b.Name,
+		Command:          b.Command,
+		IconPath:         b.IconPath,
+		ProfileName:      b.ProfileName,
+		ProfilePath:      b.ProfilePath,
+		ProfileType:      b.ProfileType,
+		ProfileIsDefault: b.ProfileIsDefault,
+		PrivateMode:      b.PrivateMode,
+	}
 }
 
 func (s *Settings) AddRuleToBrowser(b *Browser, matchType, matchValue string) {
